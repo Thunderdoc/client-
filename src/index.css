@@ -1,0 +1,109 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --brand-teal: #0B5D5E;
+    --brand-teal-hover: #084B4C;
+    --brand-mint: #E8F1F0;
+    --brand-canvas: #F6F9F8;
+    --brand-warm: #FAF8F5;
+    --brand-warm-pill: #ECEAE4;
+    --brand-charcoal: #171F2E;
+    --brand-amber: #E5A03B;
+    --brand-rust: #C85A17;
+    --brand-green: #2E7D32;
+    --brand-ink: #0D2626;
+    --brand-muted: #5F706F;
+    --brand-border: #E5ECEA;
+  }
+
+  html {
+    font-family: 'Inter', 'Noto Sans Devanagari', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    background-color: #EEF3F2;
+  }
+
+  html.dark {
+    background-color: #070D0E;
+  }
+
+  body {
+    margin: 0;
+    color: #0D2626;
+    background-color: #EEF3F2;
+  }
+
+  html.dark body {
+    color: #F1F5F4;
+    background-color: #070D0E;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Inter', 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.figma-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E5ECEA;
+  border-radius: 22px;
+  box-shadow: 0 2px 10px rgba(11, 31, 30, 0.04);
+}
+
+.dark .figma-card {
+  background-color: #111A1C;
+  border-color: #1F2D2F;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+}
+
+@keyframes shimmerSweep {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.figma-skeleton {
+  background: linear-gradient(90deg, #E3ECEB 25%, #EFF5F4 50%, #E3ECEB 75%);
+  background-size: 200% 100%;
+  animation: shimmerSweep 1.3s ease-in-out infinite;
+}
+
+.dark .figma-skeleton {
+  background: linear-gradient(90deg, #1B282A 25%, #233336 50%, #1B282A 75%);
+  background-size: 200% 100%;
+  animation: shimmerSweep 1.3s ease-in-out infinite;
+}
+
+@keyframes checkPop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-check-pop {
+  animation: checkPop 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-check-pop,
+  .figma-skeleton {
+    animation: none;
+  }
+}

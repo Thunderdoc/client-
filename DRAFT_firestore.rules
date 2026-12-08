@@ -1,0 +1,1310 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.phone_number != null
+      );
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isSignedIn()
+        && request.auth.token.email == 'Ankitraj2163@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdminEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isNotBlocked(profile) {
+      return !('blocked' in profile) || profile.blocked == false;
+    }
+
+    function isActiveUser() {
+      return hasUserProfile()
+        && getUserProfile().isActive == true
+        && isNotBlocked(getUserProfile());
+    }
+
+    function userRole() {
+      return getUserProfile().role;
+    }
+
+    function userTeamId() {
+      return getUserProfile().teamId;
+    }
+
+    function userRegion() {
+      return getUserProfile().region;
+    }
+
+    function isSameTeam(teamId) {
+      return isActiveUser() && userTeamId() == teamId;
+    }
+
+    function isSameRegion(region) {
+      return isActiveUser() && (userRegion() == 'All' || region == 'All' || userRegion() == region);
+    }
+
+    function isTeamASM(teamId) {
+      return isSameTeam(teamId) && userRole() == 'ASM';
+    }
+
+    function isTeamManager(teamId) {
+      return isActiveUser() && (
+        (userRole() == 'ASM' && userTeamId() == teamId) ||
+        (userRole() == 'RM' && (
+          userRegion() == 'All' ||
+          userTeamId() == teamId ||
+          (userRegion() == 'Bihar' && teamId.matches('^team-br-.*')) ||
+          (userRegion() == 'West Bengal' && teamId.matches('^team-wb-.*'))
+        ))
+      );
+    }
+
+    function isAssignedManagerForDoc(docData) {
+      return isActiveUser() && (
+        (userRole() == 'ASM' && (('asmId' in docData && docData.asmId == request.auth.uid) || (!('asmId' in docData) && docData.teamId == userTeamId()))) ||
+        (userRole() == 'RM' && (('rmId' in docData && docData.rmId == request.auth.uid) || (!('rmId' in docData) && (!('region' in docData) || isSameRegion(docData.region)) && isTeamManager(docData.teamId))))
+      );
+    }
+
+    function hasGpsConsent() {
+      return hasUserProfile() && ('gpsConsent' in getUserProfile()) && getUserProfile().gpsConsent == true;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'phone', 'role', 'teamId', 'region', 'hq', 'dailyDoctorTarget', 'dailyChemistTarget', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && data.keys().hasOnly(['uid', 'name', 'phone', 'role', 'teamId', 'region', 'hq', 'managerId', 'fcmToken', 'dailyDoctorTarget', 'dailyChemistTarget', 'baseSalary', 'gpsConsent', 'gpsConsentAt', 'photoConsent', 'photoConsentAt', 'blocked', 'resignedAt', 'handedOverToUid', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 20
+        && data.role in ['MR', 'ASM', 'RM', 'ADMIN']
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.region in ['Bihar', 'West Bengal', 'All']
+        && data.hq is string && data.hq.size() >= 2 && data.hq.size() <= 64
+        && (!('managerId' in data) || (data.managerId is string && data.managerId.size() <= 128))
+        && (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512))
+        && data.dailyDoctorTarget is int && data.dailyDoctorTarget >= 0 && data.dailyDoctorTarget <= 50
+        && data.dailyChemistTarget is int && data.dailyChemistTarget >= 0 && data.dailyChemistTarget <= 50
+        && (!('baseSalary' in data) || (data.baseSalary is number && data.baseSalary >= 0 && data.baseSalary <= 1000000))
+        && (!('gpsConsent' in data) || data.gpsConsent is bool)
+        && (!('gpsConsentAt' in data) || (data.gpsConsentAt is string && data.gpsConsentAt.size() <= 40))
+        && (!('photoConsent' in data) || data.photoConsent is bool)
+        && (!('photoConsentAt' in data) || (data.photoConsentAt is string && data.photoConsentAt.size() <= 40))
+        && (!('blocked' in data) || data.blocked is bool)
+        && (!('resignedAt' in data) || (data.resignedAt is string && data.resignedAt.size() <= 40))
+        && (!('handedOverToUid' in data) || (data.handedOverToUid is string && data.handedOverToUid.size() <= 128))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidDirectoryEntry(data) {
+      return data.keys().hasAll(['id', 'kind', 'name', 'specialty', 'area', 'region', 'teamId', 'assignedMrId', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'kind', 'name', 'specialty', 'area', 'region', 'teamId', 'assignedMrId', 'distributorId', 'distributorName', 'outstandingDue', 'lat', 'lng', 'phone', 'lastVisitDate', 'notes', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && isValidId(data.id)
+        && data.kind in ['DOCTOR', 'CHEMIST']
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.specialty is string && data.specialty.size() <= 80
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 100
+        && data.region in ['Bihar', 'West Bengal']
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.assignedMrId is string && data.assignedMrId.size() <= 128
+        && (!('distributorId' in data) || (data.distributorId is string && data.distributorId.size() <= 128))
+        && (!('distributorName' in data) || (data.distributorName is string && data.distributorName.size() <= 100))
+        && (!('outstandingDue' in data) || (data.outstandingDue is number && data.outstandingDue >= 0 && data.outstandingDue <= 10000000))
+        && (!('lat' in data) || data.lat is number)
+        && (!('lng' in data) || data.lng is number)
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 20))
+        && (!('lastVisitDate' in data) || (data.lastVisitDate is string && data.lastVisitDate.size() <= 40))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidDistributorParty(data) {
+      return data.keys().hasAll(['id', 'name', 'area', 'region', 'teamId', 'phone', 'outstandingDue', 'isActive'])
+        && data.keys().hasOnly(['id', 'name', 'area', 'region', 'teamId', 'phone', 'outstandingDue', 'isActive'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 100
+        && data.region in ['Bihar', 'West Bengal']
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.phone is string && data.phone.size() <= 20
+        && data.outstandingDue is number && data.outstandingDue >= 0 && data.outstandingDue <= 50000000
+        && data.isActive is bool;
+    }
+
+    function isValidDayLog(data) {
+      return data.keys().hasAll(['id', 'userId', 'teamId', 'dateKey', 'startTime', 'startLat', 'startLng', 'status', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'teamId', 'dateKey', 'startTime', 'startLat', 'startLng', 'startLocationLabel', 'endTime', 'endLat', 'endLng', 'endLocationLabel', 'status', 'isActive', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.dateKey is string && data.dateKey.size() == 10
+        && data.startTime is string && data.startTime.size() <= 40
+        && data.startLat is number && data.startLng is number
+        && (!('startLocationLabel' in data) || (data.startLocationLabel is string && data.startLocationLabel.size() <= 120))
+        && (!('endTime' in data) || (data.endTime is string && data.endTime.size() <= 40))
+        && (!('endLat' in data) || data.endLat is number)
+        && (!('endLng' in data) || data.endLng is number)
+        && (!('endLocationLabel' in data) || (data.endLocationLabel is string && data.endLocationLabel.size() <= 120))
+        && data.status in ['STARTED', 'ENDED']
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCallReport(data) {
+      return data.keys().hasAll(['id', 'mrId', 'mrName', 'teamId', 'region', 'providerId', 'providerName', 'providerKind', 'visitDateTime', 'visitYear', 'productsDetailed', 'samplesGiven', 'notes', 'status', 'locked', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'mrId', 'mrName', 'asmId', 'rmId', 'teamId', 'region', 'providerId', 'providerName', 'providerKind', 'visitDateTime', 'visitYear', 'visitLat', 'visitLng', 'locationLabel', 'productsDetailed', 'samplesGiven', 'samplesDeducted', 'notes', 'status', 'locked', 'editReason', 'editApprovedBy', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && isValidId(data.id)
+        && isValidId(data.mrId)
+        && data.mrName is string && data.mrName.size() >= 2 && data.mrName.size() <= 80
+        && (!('asmId' in data) || (data.asmId is string && data.asmId.size() <= 128))
+        && (!('rmId' in data) || (data.rmId is string && data.rmId.size() <= 128))
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.region in ['Bihar', 'West Bengal']
+        && isValidId(data.providerId)
+        && data.providerName is string && data.providerName.size() >= 2 && data.providerName.size() <= 100
+        && data.providerKind in ['DOCTOR', 'CHEMIST']
+        && data.visitDateTime is string && data.visitDateTime.size() <= 40
+        && data.visitYear is int && data.visitYear >= 2020 && data.visitYear <= 2100
+        && (!('visitLat' in data) || data.visitLat is number)
+        && (!('visitLng' in data) || data.visitLng is number)
+        && (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 120))
+        && data.productsDetailed is list && data.productsDetailed.size() <= 15
+        && (data.productsDetailed.size() == 0 || data.productsDetailed[0] is string)
+        && data.samplesGiven is list && data.samplesGiven.size() <= 15
+        && (data.samplesGiven.size() == 0 || data.samplesGiven[0] is map)
+        && (!('samplesDeducted' in data) || data.samplesDeducted is bool)
+        && data.notes is string && data.notes.size() <= 1000
+        && data.status in ['DRAFT', 'SUBMITTED', 'EDIT_REQUESTED', 'EDIT_APPROVED']
+        && data.locked is bool
+        && (!('editReason' in data) || (data.editReason is string && data.editReason.size() <= 300))
+        && (!('editApprovedBy' in data) || (data.editApprovedBy is string && data.editApprovedBy.size() <= 128))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidTourPlan(data) {
+      return data.keys().hasAll(['id', 'mrId', 'mrName', 'asmId', 'rmId', 'teamId', 'region', 'monthKey', 'status', 'locked', 'days', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'mrId', 'mrName', 'asmId', 'rmId', 'teamId', 'region', 'monthKey', 'status', 'locked', 'days', 'rejectionReason', 'approvedBy', 'editReason', 'editApprovedBy', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && isValidId(data.id)
+        && isValidId(data.mrId)
+        && data.mrName is string && data.mrName.size() >= 2 && data.mrName.size() <= 80
+        && data.asmId is string && data.asmId.size() <= 128
+        && data.rmId is string && data.rmId.size() <= 128
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.region in ['Bihar', 'West Bengal']
+        && data.monthKey is string && data.monthKey.size() == 7
+        && data.status in ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'EDIT_REQUESTED', 'EDIT_APPROVED']
+        && data.locked is bool
+        && data.days is list && data.days.size() <= 31
+        && (data.days.size() == 0 || data.days[0] is map)
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
+        && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 128))
+        && (!('editReason' in data) || (data.editReason is string && data.editReason.size() <= 300))
+        && (!('editApprovedBy' in data) || (data.editApprovedBy is string && data.editApprovedBy.size() <= 128))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidExpenseClaim(data) {
+      return data.keys().hasAll(['id', 'mrId', 'mrName', 'asmId', 'rmId', 'teamId', 'region', 'category', 'dateKey', 'amount', 'notes', 'status', 'locked', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'mrId', 'mrName', 'asmId', 'rmId', 'teamId', 'region', 'category', 'dateKey', 'amount', 'distanceKm', 'ratePerKm', 'autoCalculatedTravel', 'billPhotoDataUrl', 'billPhotoKb', 'notes', 'status', 'locked', 'rejectionReason', 'approvedBy', 'paidBy', 'editReason', 'editApprovedBy', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && isValidId(data.id)
+        && isValidId(data.mrId)
+        && data.mrName is string && data.mrName.size() >= 2 && data.mrName.size() <= 80
+        && data.asmId is string && data.asmId.size() <= 128
+        && data.rmId is string && data.rmId.size() <= 128
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.region in ['Bihar', 'West Bengal']
+        && data.category in ['TRAVEL', 'FOOD', 'OTHER']
+        && data.dateKey is string && data.dateKey.size() == 10
+        && data.amount is number && data.amount >= 0 && data.amount <= 500000
+        && (!('distanceKm' in data) || (data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 5000))
+        && (!('ratePerKm' in data) || (data.ratePerKm is number && data.ratePerKm >= 0 && data.ratePerKm <= 500))
+        && (!('autoCalculatedTravel' in data) || data.autoCalculatedTravel is bool)
+        && (!('billPhotoDataUrl' in data) || (data.billPhotoDataUrl is string && data.billPhotoDataUrl.size() <= 270000))
+        && (!('billPhotoKb' in data) || (data.billPhotoKb is number && data.billPhotoKb <= 200))
+        && data.notes is string && data.notes.size() <= 500
+        && data.status in ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'PAID', 'EDIT_REQUESTED', 'EDIT_APPROVED']
+        && data.locked is bool
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
+        && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 128))
+        && (!('paidBy' in data) || (data.paidBy is string && data.paidBy.size() <= 128))
+        && (!('editReason' in data) || (data.editReason is string && data.editReason.size() <= 300))
+        && (!('editApprovedBy' in data) || (data.editApprovedBy is string && data.editApprovedBy.size() <= 128))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidLeaveTypeConfig(data) {
+      return data.keys().hasAll(['id', 'name', 'code', 'annualQuota', 'isActive', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'name', 'code', 'annualQuota', 'isActive', 'updatedAt', 'updatedBy'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 10
+        && data.annualQuota is int && data.annualQuota >= 0 && data.annualQuota <= 90
+        && data.isActive is bool
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidHolidayItem(data) {
+      return data.keys().hasAll(['id', 'dateKey', 'name', 'region', 'isActive', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'dateKey', 'name', 'region', 'isActive', 'updatedAt', 'updatedBy'])
+        && isValidId(data.id)
+        && data.dateKey is string && data.dateKey.size() == 10
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.region in ['Bihar', 'West Bengal', 'All']
+        && data.isActive is bool
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidLeaveRequest(data) {
+      return data.keys().hasAll(['id', 'userId', 'userName', 'userRole', 'asmId', 'rmId', 'teamId', 'region', 'leaveTypeId', 'leaveTypeName', 'startDate', 'endDate', 'daysCount', 'reason', 'status', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'userId', 'userName', 'userRole', 'asmId', 'rmId', 'teamId', 'region', 'leaveTypeId', 'leaveTypeName', 'startDate', 'endDate', 'daysCount', 'reason', 'status', 'rejectionReason', 'reviewedBy', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 2 && data.userName.size() <= 80
+        && data.userRole in ['MR', 'ASM', 'RM', 'ADMIN']
+        && data.asmId is string && data.asmId.size() <= 128
+        && data.rmId is string && data.rmId.size() <= 128
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.region in ['Bihar', 'West Bengal']
+        && data.leaveTypeId is string && data.leaveTypeId.size() <= 128
+        && data.leaveTypeName is string && data.leaveTypeName.size() <= 60
+        && data.startDate is string && data.startDate.size() == 10
+        && data.endDate is string && data.endDate.size() == 10
+        && data.daysCount is int && data.daysCount >= 1 && data.daysCount <= 60
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 300
+        && data.status in ['PENDING', 'APPROVED', 'REJECTED']
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidMonthlyTarget(data) {
+      return data.keys().hasAll(['id', 'mrId', 'mrName', 'asmId', 'rmId', 'teamId', 'region', 'monthKey', 'salesTarget', 'salesAchieved', 'doctorCallsTarget', 'chemistCallsTarget', 'productTargets', 'isActive', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'mrId', 'mrName', 'asmId', 'rmId', 'teamId', 'region', 'monthKey', 'salesTarget', 'salesAchieved', 'doctorCallsTarget', 'chemistCallsTarget', 'productTargets', 'isActive', 'updatedAt', 'updatedBy'])
+        && isValidId(data.id)
+        && isValidId(data.mrId)
+        && data.mrName is string && data.mrName.size() >= 2 && data.mrName.size() <= 80
+        && data.asmId is string && data.asmId.size() <= 128
+        && data.rmId is string && data.rmId.size() <= 128
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.region in ['Bihar', 'West Bengal']
+        && data.monthKey is string && data.monthKey.size() == 7
+        && data.salesTarget is number && data.salesTarget >= 0 && data.salesTarget <= 100000000
+        && data.salesAchieved is number && data.salesAchieved >= 0 && data.salesAchieved <= 100000000
+        && data.doctorCallsTarget is int && data.doctorCallsTarget >= 0 && data.doctorCallsTarget <= 1000
+        && data.chemistCallsTarget is int && data.chemistCallsTarget >= 0 && data.chemistCallsTarget <= 1000
+        && data.productTargets is list && data.productTargets.size() <= 20
+        && (data.productTargets.size() == 0 || data.productTargets[0] is map)
+        && data.isActive is bool
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidProductCatalogItem(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'defaultUnit', 'composition', 'packing', 'mrp', 'pts', 'ptr', 'brochureSummary', 'visualAidHighlights', 'offlineCached', 'isActive', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'name', 'category', 'defaultUnit', 'composition', 'packing', 'mrp', 'pts', 'ptr', 'brochureSummary', 'visualAidHighlights', 'offlineCached', 'isActive', 'updatedAt', 'updatedBy'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.category is string && data.category.size() <= 60
+        && data.defaultUnit in ['STRIP', 'BOTTLE']
+        && data.composition is string && data.composition.size() <= 200
+        && data.packing is string && data.packing.size() <= 80
+        && data.mrp is number && data.mrp >= 0 && data.mrp <= 100000
+        && data.pts is number && data.pts >= 0 && data.pts <= 100000
+        && data.ptr is number && data.ptr >= 0 && data.ptr <= 100000
+        && data.brochureSummary is string && data.brochureSummary.size() <= 600
+        && data.visualAidHighlights is list && data.visualAidHighlights.size() <= 15
+        && (data.visualAidHighlights.size() == 0 || data.visualAidHighlights[0] is string)
+        && data.offlineCached is bool
+        && data.isActive is bool
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidSampleStockBalance(data) {
+      return data.keys().hasAll(['id', 'mrId', 'mrName', 'teamId', 'region', 'drugId', 'drugName', 'unit', 'availableQty', 'lowStockThreshold', 'isActive', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'mrId', 'mrName', 'teamId', 'region', 'drugId', 'drugName', 'unit', 'availableQty', 'lowStockThreshold', 'lastReconciledAt', 'isActive', 'updatedAt', 'updatedBy'])
+        && isValidId(data.id)
+        && isValidId(data.mrId)
+        && data.mrName is string && data.mrName.size() >= 2 && data.mrName.size() <= 80
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.region in ['Bihar', 'West Bengal']
+        && isValidId(data.drugId)
+        && data.drugName is string && data.drugName.size() <= 100
+        && data.unit in ['STRIP', 'BOTTLE']
+        && data.availableQty is int && data.availableQty >= 0 && data.availableQty <= 100000
+        && data.lowStockThreshold is int && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 1000
+        && (!('lastReconciledAt' in data) || (data.lastReconciledAt is string && data.lastReconciledAt.size() <= 40))
+        && data.isActive is bool
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidSampleLedgerEntry(data) {
+      return data.keys().hasAll(['id', 'mrId', 'mrName', 'teamId', 'drugId', 'drugName', 'unit', 'txType', 'quantityDelta', 'balanceAfter', 'notes', 'createdAt', 'createdBy'])
+        && data.keys().hasOnly(['id', 'mrId', 'mrName', 'teamId', 'drugId', 'drugName', 'unit', 'txType', 'quantityDelta', 'balanceAfter', 'referenceId', 'notes', 'createdAt', 'createdBy'])
+        && isValidId(data.id)
+        && isValidId(data.mrId)
+        && data.mrName is string && data.mrName.size() >= 2 && data.mrName.size() <= 80
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && isValidId(data.drugId)
+        && data.drugName is string && data.drugName.size() <= 100
+        && data.unit in ['STRIP', 'BOTTLE']
+        && data.txType in ['ISSUE', 'CALL_DEDUCT', 'RETURN', 'RECONCILE']
+        && data.quantityDelta is int && data.quantityDelta >= -100000 && data.quantityDelta <= 100000
+        && data.balanceAfter is int && data.balanceAfter >= 0 && data.balanceAfter <= 100000
+        && (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128))
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt == request.time
+        && data.createdBy == request.auth.uid;
+    }
+
+    function isValidOrderRecord(data) {
+      return data.keys().hasAll(['id', 'mrId', 'mrName', 'asmId', 'rmId', 'teamId', 'region', 'partyId', 'partyName', 'partyKind', 'orderDate', 'items', 'totalAmount', 'status', 'remarks', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'mrId', 'mrName', 'asmId', 'rmId', 'teamId', 'region', 'partyId', 'partyName', 'partyKind', 'distributorId', 'distributorName', 'orderDate', 'items', 'totalAmount', 'status', 'remarks', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && isValidId(data.id)
+        && isValidId(data.mrId)
+        && data.mrName is string && data.mrName.size() >= 2 && data.mrName.size() <= 80
+        && data.asmId is string && data.asmId.size() <= 128
+        && data.rmId is string && data.rmId.size() <= 128
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.region in ['Bihar', 'West Bengal']
+        && isValidId(data.partyId)
+        && data.partyName is string && data.partyName.size() >= 2 && data.partyName.size() <= 100
+        && data.partyKind in ['CHEMIST', 'DISTRIBUTOR']
+        && (!('distributorId' in data) || (data.distributorId is string && data.distributorId.size() <= 128))
+        && (!('distributorName' in data) || (data.distributorName is string && data.distributorName.size() <= 100))
+        && data.orderDate is string && data.orderDate.size() == 10
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && data.items[0] is map
+        && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 50000000
+        && data.status in ['PLACED', 'CONFIRMED', 'DISPATCHED', 'DELIVERED']
+        && data.remarks is string && data.remarks.size() <= 300
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidCollectionRecord(data) {
+      return data.keys().hasAll(['id', 'mrId', 'mrName', 'asmId', 'rmId', 'teamId', 'region', 'partyId', 'partyName', 'partyKind', 'amount', 'paymentMode', 'referenceNo', 'collectedDate', 'notes', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'mrId', 'mrName', 'asmId', 'rmId', 'teamId', 'region', 'partyId', 'partyName', 'partyKind', 'amount', 'paymentMode', 'referenceNo', 'collectedDate', 'notes', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && isValidId(data.id)
+        && isValidId(data.mrId)
+        && data.mrName is string && data.mrName.size() >= 2 && data.mrName.size() <= 80
+        && data.asmId is string && data.asmId.size() <= 128
+        && data.rmId is string && data.rmId.size() <= 128
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.region in ['Bihar', 'West Bengal']
+        && isValidId(data.partyId)
+        && data.partyName is string && data.partyName.size() >= 2 && data.partyName.size() <= 100
+        && data.partyKind in ['CHEMIST', 'DISTRIBUTOR']
+        && data.amount is number && data.amount > 0 && data.amount <= 50000000
+        && data.paymentMode in ['CASH', 'UPI', 'CHEQUE', 'NEFT']
+        && data.referenceNo is string && data.referenceNo.size() <= 64
+        && data.collectedDate is string && data.collectedDate.size() == 10
+        && data.notes is string && data.notes.size() <= 300
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidVaultDocument(data) {
+      return data.keys().hasAll(['id', 'title', 'category', 'version', 'summary', 'contentPreview', 'sizeKb', 'region', 'offlineCached', 'isActive', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'title', 'category', 'version', 'summary', 'contentPreview', 'sizeKb', 'region', 'offlineCached', 'isActive', 'updatedAt', 'updatedBy'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.category in ['POLICY', 'PRICE_LIST', 'VISUAL_AID', 'BROCHURE']
+        && data.version is string && data.version.size() <= 24
+        && data.summary is string && data.summary.size() <= 300
+        && data.contentPreview is string && data.contentPreview.size() <= 4000
+        && data.sizeKb is number && data.sizeKb >= 0 && data.sizeKb <= 100000
+        && data.region in ['Bihar', 'West Bengal', 'All']
+        && data.offlineCached is bool
+        && data.isActive is bool
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidNoticeItem(data) {
+      return data.keys().hasAll(['id', 'title', 'body', 'priority', 'region', 'readBy', 'isActive', 'createdAt', 'createdBy'])
+        && data.keys().hasOnly(['id', 'title', 'body', 'priority', 'region', 'readBy', 'isActive', 'createdAt', 'createdBy'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.body is string && data.body.size() >= 2 && data.body.size() <= 1200
+        && data.priority in ['NORMAL', 'URGENT']
+        && data.region in ['Bihar', 'West Bengal', 'All']
+        && data.readBy is list && data.readBy.size() <= 500
+        && (data.readBy.size() == 0 || data.readBy[0] is string)
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll(['perKmRate', 'dailyFoodAllowance', 'enforceSampleHardBlock', 'sessionTimeoutMinutes', 'autoDriveBackupEnabled', 'incentiveSlabs', 'rolePermissions', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['perKmRate', 'dailyFoodAllowance', 'enforceSampleHardBlock', 'sessionTimeoutMinutes', 'autoDriveBackupEnabled', 'lastBackupAt', 'incentiveSlabs', 'rolePermissions', 'updatedAt', 'updatedBy'])
+        && data.perKmRate is number && data.perKmRate >= 0 && data.perKmRate <= 500
+        && data.dailyFoodAllowance is number && data.dailyFoodAllowance >= 0 && data.dailyFoodAllowance <= 5000
+        && data.enforceSampleHardBlock is bool
+        && data.sessionTimeoutMinutes is int && data.sessionTimeoutMinutes >= 5 && data.sessionTimeoutMinutes <= 240
+        && data.autoDriveBackupEnabled is bool
+        && (!('lastBackupAt' in data) || (data.lastBackupAt is string && data.lastBackupAt.size() <= 40))
+        && data.incentiveSlabs is list && data.incentiveSlabs.size() <= 20
+        && (data.incentiveSlabs.size() == 0 || data.incentiveSlabs[0] is map)
+        && data.rolePermissions is map && data.rolePermissions.keys().hasOnly(['MR', 'ASM', 'RM', 'ADMIN'])
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidAppNotification(data) {
+      return data.keys().hasAll(['id', 'recipientId', 'teamId', 'kind', 'title', 'body', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'recipientId', 'teamId', 'kind', 'title', 'body', 'entityType', 'entityId', 'read', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.recipientId)
+        && isValidId(data.teamId) && data.teamId.size() <= 64
+        && data.kind in ['APPROVAL', 'REJECTION', 'REMINDER', 'SYSTEM']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && data.body is string && data.body.size() >= 2 && data.body.size() <= 300
+        && (!('entityType' in data) || (data.entityType is string && data.entityType.size() <= 40))
+        && (!('entityId' in data) || (data.entityId is string && data.entityId.size() <= 128))
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'entityType', 'entityId', 'action', 'actorId', 'actorName', 'actorRole', 'teamId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'entityType', 'entityId', 'action', 'actorId', 'actorName', 'actorRole', 'teamId', 'summary', 'createdAt'])
+        && isValidId(data.id)
+        && data.entityType in ['USER', 'DIRECTORY', 'CALL_REPORT', 'DAY_LOG', 'CSV_IMPORT', 'TOUR_PLAN', 'EXPENSE_CLAIM', 'LEAVE_REQUEST', 'SETTINGS', 'TARGET', 'PRODUCT', 'SAMPLE_STOCK', 'ORDER', 'COLLECTION', 'DOCUMENT', 'NOTICE', 'HOLIDAY', 'BACKUP']
+        && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
+        && data.action in ['CREATE', 'UPDATE', 'SUBMIT', 'APPROVE', 'REJECT', 'MARK_PAID', 'DEACTIVATE', 'REQUEST_EDIT', 'APPROVE_EDIT', 'START_DAY', 'END_DAY', 'IMPORT', 'ISSUE_STOCK', 'RECONCILE', 'HANDOVER', 'BLOCK_USER', 'EXPORT', 'CONSENT']
+        && data.actorId == request.auth.uid
+        && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 80
+        && data.actorRole in ['MR', 'ASM', 'RM', 'ADMIN']
+        && data.teamId is string && data.teamId.size() <= 64
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 300
+        && data.createdAt == request.time;
+    }
+
+    // 4. Collection Rules
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isSignedIn() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (
+        request.auth.uid == userId ||
+        (request.auth.token.phone_number != null && existing().phone == request.auth.token.phone_number) ||
+        isAdmin() ||
+        (isActiveUser() && (existing().managerId == request.auth.uid || isTeamManager(existing().teamId)))
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (request.auth.token.phone_number != null && resource.data.phone == request.auth.token.phone_number) ||
+        (isActiveUser() && (resource.data.managerId == request.auth.uid || isTeamManager(resource.data.teamId)))
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isActiveUser() &&
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().teamId == existing().teamId &&
+            incoming().region == existing().region &&
+            incoming().dailyDoctorTarget == existing().dailyDoctorTarget &&
+            incoming().dailyChemistTarget == existing().dailyChemistTarget &&
+            incoming().isActive == existing().isActive &&
+            (!('blocked' in incoming()) || (('blocked' in existing()) && incoming().blocked == existing().blocked)) &&
+            (!('resignedAt' in incoming()) || (('resignedAt' in existing()) && incoming().resignedAt == existing().resignedAt)) &&
+            (!('handedOverToUid' in incoming()) || (('handedOverToUid' in existing()) && incoming().handedOverToUid == existing().handedOverToUid)) &&
+            (!('baseSalary' in incoming()) || (('baseSalary' in existing()) && incoming().baseSalary == existing().baseSalary)) &&
+            (!('managerId' in existing()) ? !('managerId' in incoming()) : ('managerId' in incoming() && incoming().managerId == existing().managerId)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'hq', 'fcmToken', 'gpsConsent', 'gpsConsentAt', 'photoConsent', 'photoConsentAt', 'updatedAt', 'updatedBy'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /directory/{providerId} {
+      allow get: if isValidId(providerId) && isSignedIn() && (
+        isAdmin() ||
+        isSameTeam(existing().teamId) ||
+        (isActiveUser() && userRole() == 'RM' && isSameRegion(existing().region))
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && resource.data.teamId == userTeamId()) ||
+        (isActiveUser() && userRole() == 'RM' && isSameRegion(resource.data.region))
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(providerId)
+        && isValidDirectoryEntry(incoming())
+        && incoming().id == providerId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && (isAdmin() || isTeamManager(incoming().teamId));
+      allow update: if isVerifiedUser()
+        && isValidId(providerId)
+        && isValidDirectoryEntry(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          isAdmin() ||
+          (
+            isTeamManager(existing().teamId) &&
+            isSameRegion(existing().region) &&
+            incoming().teamId == existing().teamId &&
+            incoming().region == existing().region &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'specialty', 'area', 'phone', 'notes', 'lastVisitDate', 'assignedMrId', 'isActive', 'updatedAt', 'updatedBy'])
+          ) ||
+          (
+            isSameTeam(existing().teamId) &&
+            incoming().teamId == existing().teamId &&
+            incoming().region == existing().region &&
+            incoming().isActive == existing().isActive &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastVisitDate', 'notes', 'updatedAt', 'updatedBy'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /distributors/{distributorId} {
+      allow get: if isValidId(distributorId) && (isAdmin() || (isActiveUser() && isSameRegion(existing().region)));
+      allow list: if isAdmin() || (isActiveUser() && isSameRegion(resource.data.region));
+      allow create, update: if isVerifiedUser()
+        && isValidId(distributorId)
+        && isValidDistributorParty(incoming())
+        && incoming().id == distributorId
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /dayLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && existing().userId == request.auth.uid) ||
+        isTeamManager(existing().teamId)
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && resource.data.userId == request.auth.uid) ||
+        (isActiveUser() && isTeamManager(resource.data.teamId))
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidDayLog(incoming())
+        && incoming().id == logId
+        && incoming().userId == request.auth.uid
+        && isSameTeam(incoming().teamId)
+        && incoming().status == 'STARTED'
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidDayLog(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().teamId == existing().teamId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isActiveUser() &&
+            existing().userId == request.auth.uid &&
+            existing().status == 'STARTED' &&
+            incoming().status == 'ENDED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['endTime', 'endLat', 'endLng', 'endLocationLabel', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /callReports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && existing().mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(existing())
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && resource.data.mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(resource.data)
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidCallReport(incoming())
+        && incoming().id == reportId
+        && incoming().mrId == request.auth.uid
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && isSameTeam(incoming().teamId)
+        && (isAdmin() || (!('visitLat' in incoming()) && !('visitLng' in incoming())) || hasGpsConsent())
+        && exists(/databases/$(database)/documents/directory/$(incoming().providerId))
+        && incoming().status in ['DRAFT', 'SUBMITTED']
+        && ((incoming().status == 'DRAFT' && incoming().locked == false) || (incoming().status == 'SUBMITTED' && incoming().locked == true))
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidCallReport(incoming())
+        && incoming().id == existing().id
+        && incoming().mrId == existing().mrId
+        && incoming().teamId == existing().teamId
+        && incoming().region == existing().region
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          isAdmin() ||
+          (
+            isActiveUser() &&
+            existing().mrId == request.auth.uid &&
+            existing().locked == false &&
+            existing().status in ['DRAFT', 'EDIT_APPROVED'] &&
+            incoming().status in ['DRAFT', 'SUBMITTED'] &&
+            ((incoming().status == 'DRAFT' && incoming().locked == false) || (incoming().status == 'SUBMITTED' && incoming().locked == true)) &&
+            ((!('visitLat' in incoming()) && !('visitLng' in incoming())) || hasGpsConsent()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['providerId', 'providerName', 'providerKind', 'visitDateTime', 'visitYear', 'visitLat', 'visitLng', 'locationLabel', 'productsDetailed', 'samplesGiven', 'samplesDeducted', 'notes', 'status', 'locked', 'updatedAt', 'updatedBy'])
+          ) ||
+          (
+            isActiveUser() &&
+            existing().mrId == request.auth.uid &&
+            existing().locked == true &&
+            existing().status == 'SUBMITTED' &&
+            incoming().status == 'EDIT_REQUESTED' &&
+            incoming().locked == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'editReason', 'updatedAt', 'updatedBy'])
+          ) ||
+          (
+            isAssignedManagerForDoc(existing()) &&
+            existing().status == 'EDIT_REQUESTED' &&
+            incoming().status == 'EDIT_APPROVED' &&
+            incoming().locked == false &&
+            incoming().editApprovedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'locked', 'editApprovedBy', 'updatedAt', 'updatedBy'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /tourPlans/{planId} {
+      allow get: if isValidId(planId) && isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && existing().mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(existing())
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && resource.data.mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(resource.data)
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(planId)
+        && isValidTourPlan(incoming())
+        && incoming().id == planId
+        && incoming().mrId == request.auth.uid
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && isSameTeam(incoming().teamId)
+        && incoming().status in ['DRAFT', 'SUBMITTED']
+        && incoming().locked == false
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(planId)
+        && isValidTourPlan(incoming())
+        && incoming().id == existing().id
+        && incoming().mrId == existing().mrId
+        && incoming().teamId == existing().teamId
+        && incoming().region == existing().region
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          isAdmin() ||
+          (
+            isActiveUser() &&
+            existing().mrId == request.auth.uid &&
+            existing().locked == false &&
+            existing().status in ['DRAFT', 'REJECTED', 'EDIT_APPROVED'] &&
+            incoming().status in ['DRAFT', 'SUBMITTED'] &&
+            incoming().locked == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['days', 'status', 'updatedAt', 'updatedBy'])
+          ) ||
+          (
+            isActiveUser() &&
+            existing().mrId == request.auth.uid &&
+            existing().locked == true &&
+            existing().status == 'APPROVED' &&
+            incoming().status == 'EDIT_REQUESTED' &&
+            incoming().locked == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'editReason', 'updatedAt', 'updatedBy'])
+          ) ||
+          (
+            isAssignedManagerForDoc(existing()) &&
+            existing().status == 'SUBMITTED' &&
+            (
+              (incoming().status == 'APPROVED' && incoming().locked == true && incoming().approvedBy == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['days', 'status', 'locked', 'approvedBy', 'updatedAt', 'updatedBy'])) ||
+              (incoming().status == 'REJECTED' && incoming().locked == false && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'locked', 'rejectionReason', 'updatedAt', 'updatedBy'])) ||
+              (incoming().status == 'SUBMITTED' && incoming().locked == false && incoming().diff(existing()).affectedKeys().hasOnly(['days', 'updatedAt', 'updatedBy']))
+            )
+          ) ||
+          (
+            isAssignedManagerForDoc(existing()) &&
+            existing().status == 'EDIT_REQUESTED' &&
+            incoming().status == 'EDIT_APPROVED' &&
+            incoming().locked == false &&
+            incoming().editApprovedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'locked', 'editApprovedBy', 'updatedAt', 'updatedBy'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /expenseClaims/{claimId} {
+      allow get: if isValidId(claimId) && isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && existing().mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(existing())
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && resource.data.mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(resource.data)
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(claimId)
+        && isValidExpenseClaim(incoming())
+        && incoming().id == claimId
+        && incoming().mrId == request.auth.uid
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && isSameTeam(incoming().teamId)
+        && incoming().status in ['DRAFT', 'SUBMITTED']
+        && ((incoming().status == 'DRAFT' && incoming().locked == false) || (incoming().status == 'SUBMITTED' && incoming().locked == true))
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(claimId)
+        && isValidExpenseClaim(incoming())
+        && incoming().id == existing().id
+        && incoming().mrId == existing().mrId
+        && incoming().teamId == existing().teamId
+        && incoming().region == existing().region
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          isAdmin() ||
+          (
+            isActiveUser() &&
+            existing().mrId == request.auth.uid &&
+            existing().locked == false &&
+            existing().status in ['DRAFT', 'REJECTED', 'EDIT_APPROVED'] &&
+            incoming().status in ['DRAFT', 'SUBMITTED'] &&
+            ((incoming().status == 'DRAFT' && incoming().locked == false) || (incoming().status == 'SUBMITTED' && incoming().locked == true)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['category', 'dateKey', 'amount', 'distanceKm', 'ratePerKm', 'autoCalculatedTravel', 'billPhotoDataUrl', 'billPhotoKb', 'notes', 'status', 'locked', 'updatedAt', 'updatedBy'])
+          ) ||
+          (
+            isActiveUser() &&
+            existing().mrId == request.auth.uid &&
+            existing().locked == true &&
+            existing().status in ['SUBMITTED', 'APPROVED'] &&
+            incoming().status == 'EDIT_REQUESTED' &&
+            incoming().locked == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'editReason', 'updatedAt', 'updatedBy'])
+          ) ||
+          (
+            isAssignedManagerForDoc(existing()) &&
+            existing().status == 'SUBMITTED' &&
+            (
+              (incoming().status == 'APPROVED' && incoming().locked == true && incoming().approvedBy == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'locked', 'approvedBy', 'updatedAt', 'updatedBy'])) ||
+              (incoming().status == 'REJECTED' && incoming().locked == false && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'locked', 'rejectionReason', 'updatedAt', 'updatedBy']))
+            )
+          ) ||
+          (
+            isAssignedManagerForDoc(existing()) &&
+            existing().status == 'APPROVED' &&
+            incoming().status == 'PAID' &&
+            incoming().locked == true &&
+            incoming().paidBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidBy', 'updatedAt', 'updatedBy'])
+          ) ||
+          (
+            isAssignedManagerForDoc(existing()) &&
+            existing().status == 'EDIT_REQUESTED' &&
+            incoming().status == 'EDIT_APPROVED' &&
+            incoming().locked == false &&
+            incoming().editApprovedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'locked', 'editApprovedBy', 'updatedAt', 'updatedBy'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /leaveTypes/{typeId} {
+      allow get: if isValidId(typeId) && (isAdmin() || isActiveUser());
+      allow list: if isAdmin() || isActiveUser();
+      allow create, update: if isVerifiedUser()
+        && isValidId(typeId)
+        && isValidLeaveTypeConfig(incoming())
+        && incoming().id == typeId
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /holidays/{holidayId} {
+      allow get: if isValidId(holidayId) && (isAdmin() || (isActiveUser() && isSameRegion(existing().region)));
+      allow list: if isAdmin() || (isActiveUser() && isSameRegion(resource.data.region));
+      allow create, update: if isVerifiedUser()
+        && isValidId(holidayId)
+        && isValidHolidayItem(incoming())
+        && incoming().id == holidayId
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /leaveRequests/{leaveId} {
+      allow get: if isValidId(leaveId) && isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && existing().userId == request.auth.uid) ||
+        isAssignedManagerForDoc(existing())
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && resource.data.userId == request.auth.uid) ||
+        isAssignedManagerForDoc(resource.data)
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(leaveId)
+        && isValidLeaveRequest(incoming())
+        && incoming().id == leaveId
+        && incoming().userId == request.auth.uid
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && isSameTeam(incoming().teamId)
+        && incoming().status == 'PENDING'
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(leaveId)
+        && isValidLeaveRequest(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().teamId == existing().teamId
+        && incoming().region == existing().region
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          isAdmin() ||
+          (
+            isAssignedManagerForDoc(existing()) &&
+            existing().status == 'PENDING' &&
+            incoming().status in ['APPROVED', 'REJECTED'] &&
+            incoming().reviewedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectionReason', 'reviewedBy', 'updatedAt', 'updatedBy'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /targets/{targetId} {
+      allow get: if isValidId(targetId) && (
+        isAdmin() ||
+        (isActiveUser() && existing().mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(existing())
+      );
+      allow list: if isAdmin() ||
+        (isActiveUser() && resource.data.mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(resource.data);
+      allow create, update: if isVerifiedUser()
+        && isValidId(targetId)
+        && isValidMonthlyTarget(incoming())
+        && incoming().id == targetId
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (isAdmin() || isActiveUser());
+      allow list: if isAdmin() || isActiveUser();
+      allow create, update: if isVerifiedUser()
+        && isValidId(productId)
+        && isValidProductCatalogItem(incoming())
+        && incoming().id == productId
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /sampleBalances/{balanceId} {
+      allow get: if isValidId(balanceId) && (
+        isAdmin() ||
+        (isActiveUser() && existing().mrId == request.auth.uid) ||
+        (isActiveUser() && isTeamManager(existing().teamId) && isSameRegion(existing().region))
+      );
+      allow list: if isAdmin() ||
+        (isActiveUser() && resource.data.mrId == request.auth.uid) ||
+        (isActiveUser() && isTeamManager(resource.data.teamId) && isSameRegion(resource.data.region));
+      allow create: if isVerifiedUser()
+        && isValidId(balanceId)
+        && isValidSampleStockBalance(incoming())
+        && incoming().id == balanceId
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          isAdmin() ||
+          (isTeamManager(incoming().teamId) && isSameRegion(incoming().region))
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(balanceId)
+        && isValidSampleStockBalance(incoming())
+        && incoming().id == existing().id
+        && incoming().mrId == existing().mrId
+        && incoming().teamId == existing().teamId
+        && incoming().drugId == existing().drugId
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          isAdmin() ||
+          (
+            isTeamManager(existing().teamId) &&
+            isSameRegion(existing().region) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['availableQty', 'lastReconciledAt', 'updatedAt', 'updatedBy'])
+          ) ||
+          (
+            isActiveUser() &&
+            existing().mrId == request.auth.uid &&
+            incoming().availableQty <= existing().availableQty &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['availableQty', 'updatedAt', 'updatedBy'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /sampleLedger/{ledgerId} {
+      allow get: if isValidId(ledgerId) && (
+        isAdmin() ||
+        (isActiveUser() && existing().mrId == request.auth.uid) ||
+        (isActiveUser() && isTeamManager(existing().teamId))
+      );
+      allow list: if isAdmin() ||
+        (isActiveUser() && resource.data.mrId == request.auth.uid) ||
+        (isActiveUser() && isTeamManager(resource.data.teamId));
+      allow create: if isVerifiedUser()
+        && isValidId(ledgerId)
+        && isValidSampleLedgerEntry(incoming())
+        && incoming().id == ledgerId
+        && (
+          isAdmin() ||
+          (
+            isTeamManager(incoming().teamId) &&
+            incoming().txType in ['ISSUE', 'RETURN', 'RECONCILE']
+          ) ||
+          (
+            isActiveUser() &&
+            incoming().mrId == request.auth.uid &&
+            incoming().teamId == userTeamId() &&
+            incoming().txType == 'CALL_DEDUCT' &&
+            incoming().quantityDelta <= 0
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isActiveUser() && existing().mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(existing())
+      );
+      allow list: if isAdmin() ||
+        (isActiveUser() && resource.data.mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(resource.data);
+      allow create: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidOrderRecord(incoming())
+        && incoming().id == orderId
+        && incoming().mrId == request.auth.uid
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && isSameTeam(incoming().teamId)
+        && incoming().status == 'PLACED'
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidOrderRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().mrId == existing().mrId
+        && incoming().teamId == existing().teamId
+        && incoming().region == existing().region
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          isAdmin() ||
+          (
+            isAssignedManagerForDoc(existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy']) &&
+            (
+              (existing().status == 'PLACED' && incoming().status in ['CONFIRMED', 'DISPATCHED', 'DELIVERED']) ||
+              (existing().status == 'CONFIRMED' && incoming().status in ['DISPATCHED', 'DELIVERED']) ||
+              (existing().status == 'DISPATCHED' && incoming().status == 'DELIVERED')
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /collections/{collectionId} {
+      allow get: if isValidId(collectionId) && (
+        isAdmin() ||
+        (isActiveUser() && existing().mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(existing())
+      );
+      allow list: if isAdmin() ||
+        (isActiveUser() && resource.data.mrId == request.auth.uid) ||
+        isAssignedManagerForDoc(resource.data);
+      allow create: if isVerifiedUser()
+        && isValidId(collectionId)
+        && isValidCollectionRecord(incoming())
+        && incoming().id == collectionId
+        && incoming().mrId == request.auth.uid
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && isSameTeam(incoming().teamId)
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(collectionId)
+        && isValidCollectionRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().mrId == existing().mrId
+        && incoming().teamId == existing().teamId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || (isActiveUser() && isSameRegion(existing().region)));
+      allow list: if isAdmin() || (isActiveUser() && isSameRegion(resource.data.region));
+      allow create, update: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidVaultDocument(incoming())
+        && incoming().id == docId
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /notices/{noticeId} {
+      allow get: if isValidId(noticeId) && (isAdmin() || (isActiveUser() && isSameRegion(existing().region)));
+      allow list: if isAdmin() || (isActiveUser() && isSameRegion(resource.data.region));
+      allow create: if isVerifiedUser()
+        && isValidId(noticeId)
+        && isValidNoticeItem(incoming())
+        && incoming().id == noticeId
+        && incoming().createdAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(noticeId)
+        && isValidNoticeItem(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && (
+          isAdmin() ||
+          (
+            isActiveUser() &&
+            isSameRegion(existing().region) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['readBy']) &&
+            request.auth.uid in incoming().readBy &&
+            incoming().readBy.hasAll(existing().readBy) &&
+            incoming().readBy.size() <= existing().readBy.size() + 1
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId) && (isAdmin() || isActiveUser());
+      allow list: if isAdmin() || isActiveUser();
+      allow create, update: if isVerifiedUser()
+        && isValidId(configId)
+        && isValidAppSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && existing().recipientId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && resource.data.recipientId == request.auth.uid)
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(notificationId)
+        && isValidAppNotification(incoming())
+        && incoming().id == notificationId
+        && incoming().read == false
+        && incoming().createdAt == request.time
+        && (isAdmin() || isSameTeam(incoming().teamId));
+      allow update: if isVerifiedUser()
+        && isValidId(notificationId)
+        && isValidAppNotification(incoming())
+        && incoming().id == existing().id
+        && incoming().recipientId == existing().recipientId
+        && incoming().createdAt == existing().createdAt
+        && isActiveUser()
+        && existing().recipientId == request.auth.uid
+        && incoming().read == true
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if false;
+    }
+
+    match /auditLogs/{auditId} {
+      allow get: if isValidId(auditId) && isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && userRole() == 'MR' && existing().actorId == request.auth.uid) ||
+        (isActiveUser() && userRole() in ['ASM', 'RM'] && isTeamManager(existing().teamId))
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isActiveUser() && userRole() == 'MR' && resource.data.actorId == request.auth.uid) ||
+        (isActiveUser() && userRole() in ['ASM', 'RM'] && isTeamManager(resource.data.teamId))
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(auditId)
+        && isValidAuditLog(incoming())
+        && incoming().id == auditId
+        && (
+          isAdmin() ||
+          (isSameTeam(incoming().teamId) && incoming().actorRole == userRole())
+        );
+      allow update, delete: if false;
+    }
+  }
+}

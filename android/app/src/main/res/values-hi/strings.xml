@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">वैद्यफोर्स</string>
+    <string name="start_day">दिन शुरू करें</string>
+    <string name="end_day">दिन समाप्त करें</string>
+    <string name="add_visit">विज़िट जोड़ें</string>
+    <string name="sample_warning">वार्षिक सैंपल सीमा चेतावनी (12 पैक/वर्ष)</string>
+</resources>

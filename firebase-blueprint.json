@@ -1,0 +1,595 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Field-force team member profile created by Admin with MR->ASM->RM hierarchy, consent timestamps, and block/handover controls.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "phone": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "role": { "type": "string", "enum": ["MR", "ASM", "RM", "ADMIN"] },
+        "teamId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal", "All"] },
+        "hq": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "managerId": { "type": "string", "maxLength": 128 },
+        "fcmToken": { "type": "string", "maxLength": 512 },
+        "dailyDoctorTarget": { "type": "number" },
+        "dailyChemistTarget": { "type": "number" },
+        "baseSalary": { "type": "number" },
+        "gpsConsent": { "type": "boolean" },
+        "gpsConsentAt": { "type": "string", "maxLength": 40 },
+        "photoConsent": { "type": "boolean" },
+        "photoConsentAt": { "type": "string", "maxLength": 40 },
+        "blocked": { "type": "boolean" },
+        "resignedAt": { "type": "string", "maxLength": 40 },
+        "handedOverToUid": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "name", "phone", "role", "teamId", "region", "hq", "dailyDoctorTarget", "dailyChemistTarget", "isActive", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "DirectoryEntry": {
+      "title": "DirectoryEntry",
+      "description": "Doctor or chemist record scoped to a team and never permanently deleted.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["DOCTOR", "CHEMIST"] },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "specialty": { "type": "string", "maxLength": 80 },
+        "area": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal"] },
+        "teamId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedMrId": { "type": "string", "maxLength": 128 },
+        "distributorId": { "type": "string", "maxLength": 128 },
+        "distributorName": { "type": "string", "maxLength": 100 },
+        "outstandingDue": { "type": "number" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "phone": { "type": "string", "maxLength": 20 },
+        "lastVisitDate": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "kind", "name", "specialty", "area", "region", "teamId", "assignedMrId", "isActive", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "DistributorParty": {
+      "title": "DistributorParty",
+      "description": "Regional stockist / distributor party with opening outstanding due.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "area": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal"] },
+        "teamId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phone": { "type": "string", "maxLength": 20 },
+        "outstandingDue": { "type": "number" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "name", "area", "region", "teamId", "phone", "outstandingDue", "isActive"]
+    },
+    "DayLog": {
+      "title": "DayLog",
+      "description": "MR Start Day and End Day attendance record with GPS and timestamp.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "maxLength": 16 },
+        "startTime": { "type": "string", "maxLength": 40 },
+        "startLat": { "type": "number" },
+        "startLng": { "type": "number" },
+        "startLocationLabel": { "type": "string", "maxLength": 120 },
+        "endTime": { "type": "string", "maxLength": 40 },
+        "endLat": { "type": "number" },
+        "endLng": { "type": "number" },
+        "endLocationLabel": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["STARTED", "ENDED"] },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "teamId", "dateKey", "startTime", "startLat", "startLng", "status", "isActive", "createdAt", "updatedAt"]
+    },
+    "CallReport": {
+      "title": "CallReport",
+      "description": "Field visit call report with products detailed, samples given, consent-gated GPS, lock status, and manager edit approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrName": { "type": "string", "maxLength": 80 },
+        "asmId": { "type": "string", "maxLength": 128 },
+        "rmId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal"] },
+        "providerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerName": { "type": "string", "maxLength": 100 },
+        "providerKind": { "type": "string", "enum": ["DOCTOR", "CHEMIST"] },
+        "visitDateTime": { "type": "string", "maxLength": 40 },
+        "visitYear": { "type": "number" },
+        "visitLat": { "type": "number" },
+        "visitLng": { "type": "number" },
+        "locationLabel": { "type": "string", "maxLength": 120 },
+        "productsDetailed": { "type": "array" },
+        "samplesGiven": { "type": "array" },
+        "samplesDeducted": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "EDIT_REQUESTED", "EDIT_APPROVED"] },
+        "locked": { "type": "boolean" },
+        "editReason": { "type": "string", "maxLength": 300 },
+        "editApprovedBy": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "mrId", "mrName", "teamId", "region", "providerId", "providerName", "providerKind", "visitDateTime", "visitYear", "productsDetailed", "samplesGiven", "notes", "status", "locked", "isActive", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "TourPlan": {
+      "title": "TourPlan",
+      "description": "Monthly MR tour plan submitted for ASM review, locked on approval, driving daily MR Home stops.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrName": { "type": "string", "maxLength": 80 },
+        "asmId": { "type": "string", "maxLength": 128 },
+        "rmId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal"] },
+        "monthKey": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "EDIT_REQUESTED", "EDIT_APPROVED"] },
+        "locked": { "type": "boolean" },
+        "days": { "type": "array" },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "editReason": { "type": "string", "maxLength": 300 },
+        "editApprovedBy": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "mrId", "mrName", "asmId", "rmId", "teamId", "region", "monthKey", "status", "locked", "days", "isActive", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "ExpenseClaim": {
+      "title": "ExpenseClaim",
+      "description": "MR expense claim with compressed bill photo under 200 KB, auto-distance travel calculation, and lock/edit approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrName": { "type": "string", "maxLength": 80 },
+        "asmId": { "type": "string", "maxLength": 128 },
+        "rmId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal"] },
+        "category": { "type": "string", "enum": ["TRAVEL", "FOOD", "OTHER"] },
+        "dateKey": { "type": "string", "maxLength": 16 },
+        "amount": { "type": "number" },
+        "distanceKm": { "type": "number" },
+        "ratePerKm": { "type": "number" },
+        "autoCalculatedTravel": { "type": "boolean" },
+        "billPhotoDataUrl": { "type": "string", "maxLength": 270000 },
+        "billPhotoKb": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "PAID", "EDIT_REQUESTED", "EDIT_APPROVED"] },
+        "locked": { "type": "boolean" },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "paidBy": { "type": "string", "maxLength": 128 },
+        "editReason": { "type": "string", "maxLength": 300 },
+        "editApprovedBy": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "mrId", "mrName", "asmId", "rmId", "teamId", "region", "category", "dateKey", "amount", "notes", "status", "locked", "isActive", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "LeaveTypeConfig": {
+      "title": "LeaveTypeConfig",
+      "description": "Admin-managed leave type quotas.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "annualQuota": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "name", "code", "annualQuota", "isActive", "updatedAt", "updatedBy"]
+    },
+    "HolidayItem": {
+      "title": "HolidayItem",
+      "description": "Regional public holiday calendar entries managed by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "maxLength": 16 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal", "All"] },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "dateKey", "name", "region", "isActive", "updatedAt", "updatedBy"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Team leave application with ASM/RM approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 80 },
+        "userRole": { "type": "string", "enum": ["MR", "ASM", "RM", "ADMIN"] },
+        "asmId": { "type": "string", "maxLength": 128 },
+        "rmId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal"] },
+        "leaveTypeId": { "type": "string", "maxLength": 128 },
+        "leaveTypeName": { "type": "string", "maxLength": 60 },
+        "startDate": { "type": "string", "maxLength": 16 },
+        "endDate": { "type": "string", "maxLength": 16 },
+        "daysCount": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "userId", "userName", "userRole", "asmId", "rmId", "teamId", "region", "leaveTypeId", "leaveTypeName", "startDate", "endDate", "daysCount", "reason", "status", "isActive", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "MonthlyTarget": {
+      "title": "MonthlyTarget",
+      "description": "Admin-defined monthly sales, doctor/chemist call, and product-level targets per MR.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrName": { "type": "string", "maxLength": 80 },
+        "asmId": { "type": "string", "maxLength": 128 },
+        "rmId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal"] },
+        "monthKey": { "type": "string", "maxLength": 10 },
+        "salesTarget": { "type": "number" },
+        "salesAchieved": { "type": "number" },
+        "doctorCallsTarget": { "type": "number" },
+        "chemistCallsTarget": { "type": "number" },
+        "productTargets": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "mrId", "mrName", "asmId", "rmId", "teamId", "region", "monthKey", "salesTarget", "salesAchieved", "doctorCallsTarget", "chemistCallsTarget", "productTargets", "isActive", "updatedAt", "updatedBy"]
+    },
+    "ProductCatalogItem": {
+      "title": "ProductCatalogItem",
+      "description": "Pharma product catalogue with composition, pricing (MRP/PTS/PTR), and offline brochure/visual aid info.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 60 },
+        "defaultUnit": { "type": "string", "enum": ["STRIP", "BOTTLE"] },
+        "composition": { "type": "string", "maxLength": 200 },
+        "packing": { "type": "string", "maxLength": 80 },
+        "mrp": { "type": "number" },
+        "pts": { "type": "number" },
+        "ptr": { "type": "number" },
+        "brochureSummary": { "type": "string", "maxLength": 600 },
+        "visualAidHighlights": { "type": "array" },
+        "offlineCached": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "name", "category", "defaultUnit", "composition", "packing", "mrp", "pts", "ptr", "brochureSummary", "visualAidHighlights", "offlineCached", "isActive", "updatedAt", "updatedBy"]
+    },
+    "SampleStockBalance": {
+      "title": "SampleStockBalance",
+      "description": "Per-MR sample stock balance per product, updated on manager issue or call report deduction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrName": { "type": "string", "maxLength": 80 },
+        "teamId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal"] },
+        "drugId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "drugName": { "type": "string", "maxLength": 100 },
+        "unit": { "type": "string", "enum": ["STRIP", "BOTTLE"] },
+        "availableQty": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "lastReconciledAt": { "type": "string", "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "mrId", "mrName", "teamId", "region", "drugId", "drugName", "unit", "availableQty", "lowStockThreshold", "isActive", "updatedAt", "updatedBy"]
+    },
+    "SampleLedgerEntry": {
+      "title": "SampleLedgerEntry",
+      "description": "Immutable append-only sample stock movement ledger.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrName": { "type": "string", "maxLength": 80 },
+        "teamId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "drugId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "drugName": { "type": "string", "maxLength": 100 },
+        "unit": { "type": "string", "enum": ["STRIP", "BOTTLE"] },
+        "txType": { "type": "string", "enum": ["ISSUE", "CALL_DEDUCT", "RETURN", "RECONCILE"] },
+        "quantityDelta": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "mrId", "mrName", "teamId", "drugId", "drugName", "unit", "txType", "quantityDelta", "balanceAfter", "notes", "createdAt", "createdBy"]
+    },
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "Secondary order booked from chemist/distributor with strict forward-only status flow.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrName": { "type": "string", "maxLength": 80 },
+        "asmId": { "type": "string", "maxLength": 128 },
+        "rmId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal"] },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "maxLength": 100 },
+        "partyKind": { "type": "string", "enum": ["CHEMIST", "DISTRIBUTOR"] },
+        "distributorId": { "type": "string", "maxLength": 128 },
+        "distributorName": { "type": "string", "maxLength": 100 },
+        "orderDate": { "type": "string", "maxLength": 16 },
+        "items": { "type": "array" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["PLACED", "CONFIRMED", "DISPATCHED", "DELIVERED"] },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "mrId", "mrName", "asmId", "rmId", "teamId", "region", "partyId", "partyName", "partyKind", "orderDate", "items", "totalAmount", "status", "remarks", "isActive", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "CollectionRecord": {
+      "title": "CollectionRecord",
+      "description": "Payment collection recorded against chemist or distributor due.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrName": { "type": "string", "maxLength": 80 },
+        "asmId": { "type": "string", "maxLength": 128 },
+        "rmId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal"] },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "maxLength": 100 },
+        "partyKind": { "type": "string", "enum": ["CHEMIST", "DISTRIBUTOR"] },
+        "amount": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["CASH", "UPI", "CHEQUE", "NEFT"] },
+        "referenceNo": { "type": "string", "maxLength": 64 },
+        "collectedDate": { "type": "string", "maxLength": 16 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "mrId", "mrName", "asmId", "rmId", "teamId", "region", "partyId", "partyName", "partyKind", "amount", "paymentMode", "referenceNo", "collectedDate", "notes", "isActive", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "VaultDocument": {
+      "title": "VaultDocument",
+      "description": "Company SOP, price list, brochure, and visual aid cached offline.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["POLICY", "PRICE_LIST", "VISUAL_AID", "BROCHURE"] },
+        "version": { "type": "string", "maxLength": 24 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "contentPreview": { "type": "string", "maxLength": 4000 },
+        "sizeKb": { "type": "number" },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal", "All"] },
+        "offlineCached": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "title", "category", "version", "summary", "contentPreview", "sizeKb", "region", "offlineCached", "isActive", "updatedAt", "updatedBy"]
+    },
+    "NoticeItem": {
+      "title": "NoticeItem",
+      "description": "Company announcement with regional targeting and append-only readBy tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 1200 },
+        "priority": { "type": "string", "enum": ["NORMAL", "URGENT"] },
+        "region": { "type": "string", "enum": ["Bihar", "West Bengal", "All"] },
+        "readBy": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "title", "body", "priority", "region", "readBy", "isActive", "createdAt", "createdBy"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global Admin configuration: travel per-km rate, food allowance, hard-block flag, timeout, incentive slabs, and role permissions matrix.",
+      "type": "object",
+      "properties": {
+        "perKmRate": { "type": "number" },
+        "dailyFoodAllowance": { "type": "number" },
+        "enforceSampleHardBlock": { "type": "boolean" },
+        "sessionTimeoutMinutes": { "type": "number" },
+        "autoDriveBackupEnabled": { "type": "boolean" },
+        "lastBackupAt": { "type": "string", "maxLength": 40 },
+        "incentiveSlabs": { "type": "array" },
+        "rolePermissions": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["perKmRate", "dailyFoodAllowance", "enforceSampleHardBlock", "sessionTimeoutMinutes", "autoDriveBackupEnabled", "incentiveSlabs", "rolePermissions", "updatedAt", "updatedBy"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "In-app and FCM notification record scoped to a single recipient.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["APPROVAL", "REJECTION", "REMINDER", "SYSTEM"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "body": { "type": "string", "maxLength": 300 },
+        "entityType": { "type": "string", "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientId", "teamId", "kind", "title", "body", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only audit entry recording who changed what and when.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": { "type": "string", "enum": ["USER", "DIRECTORY", "CALL_REPORT", "DAY_LOG", "CSV_IMPORT", "TOUR_PLAN", "EXPENSE_CLAIM", "LEAVE_REQUEST", "SETTINGS", "TARGET", "PRODUCT", "SAMPLE_STOCK", "ORDER", "COLLECTION", "DOCUMENT", "NOTICE", "HOLIDAY", "BACKUP"] },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "enum": ["CREATE", "UPDATE", "SUBMIT", "APPROVE", "REJECT", "MARK_PAID", "DEACTIVATE", "REQUEST_EDIT", "APPROVE_EDIT", "START_DAY", "END_DAY", "IMPORT", "ISSUE_STOCK", "RECONCILE", "HANDOVER", "BLOCK_USER", "EXPORT", "CONSENT"] },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 80 },
+        "actorRole": { "type": "string", "enum": ["MR", "ASM", "RM", "ADMIN"] },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entityType", "entityId", "action", "actorId", "actorName", "actorRole", "teamId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Explicit admin membership markers."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Team-scoped user profiles with strict MR->ASM->RM hierarchy."
+    },
+    "/directory/{providerId}": {
+      "schema": { "$ref": "#/entities/DirectoryEntry" },
+      "description": "Doctor and chemist profiles scoped by teamId; records are deactivated rather than deleted."
+    },
+    "/distributors/{distributorId}": {
+      "schema": { "$ref": "#/entities/DistributorParty" },
+      "description": "Regional stockist and distributor parties."
+    },
+    "/dayLogs/{logId}": {
+      "schema": { "$ref": "#/entities/DayLog" },
+      "description": "Daily Start Day / End Day attendance records with GPS coordinates."
+    },
+    "/callReports/{reportId}": {
+      "schema": { "$ref": "#/entities/CallReport" },
+      "description": "Call reports submitted by MRs, locked on submit, editable only after manager approval."
+    },
+    "/tourPlans/{planId}": {
+      "schema": { "$ref": "#/entities/TourPlan" },
+      "description": "Monthly tour plans with calendar days, ASM approval, and lock-after-approval."
+    },
+    "/expenseClaims/{claimId}": {
+      "schema": { "$ref": "#/entities/ExpenseClaim" },
+      "description": "Expense claims with compressed bill photos (<200KB), travel auto-calc, and manager edit locks."
+    },
+    "/leaveTypes/{typeId}": {
+      "schema": { "$ref": "#/entities/LeaveTypeConfig" },
+      "description": "Admin-configured leave types and annual quotas."
+    },
+    "/holidays/{holidayId}": {
+      "schema": { "$ref": "#/entities/HolidayItem" },
+      "description": "Regional public holidays managed by Admin."
+    },
+    "/leaveRequests/{leaveId}": {
+      "schema": { "$ref": "#/entities/LeaveRequest" },
+      "description": "Leave applications with ASM/RM approval."
+    },
+    "/targets/{targetId}": {
+      "schema": { "$ref": "#/entities/MonthlyTarget" },
+      "description": "Monthly targets per MR."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/ProductCatalogItem" },
+      "description": "Company product catalogue and brochure metadata."
+    },
+    "/sampleBalances/{balanceId}": {
+      "schema": { "$ref": "#/entities/SampleStockBalance" },
+      "description": "Current sample stock per MR & drug."
+    },
+    "/sampleLedger/{ledgerId}": {
+      "schema": { "$ref": "#/entities/SampleLedgerEntry" },
+      "description": "Immutable sample stock movement ledger."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderRecord" },
+      "description": "Secondary chemist/distributor orders."
+    },
+    "/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/CollectionRecord" },
+      "description": "Chemist/distributor payment collections."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/VaultDocument" },
+      "description": "Offline-ready SOPs, price lists, visual aids, and brochures."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/NoticeItem" },
+      "description": "Company notices with append-only read receipts."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global Admin settings including travel per-km rate, incentive slabs, and role permissions."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Recipient-scoped in-app notifications."
+    },
+    "/auditLogs/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit trail for all domain mutations."
+    }
+  }
+}

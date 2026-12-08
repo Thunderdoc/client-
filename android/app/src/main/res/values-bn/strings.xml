@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">বৈদ্যফোর্স</string>
+    <string name="start_day">দিন শুরু করুন</string>
+    <string name="end_day">দিন শেষ করুন</string>
+    <string name="add_visit">ভিজিট যোগ করুন</string>
+    <string name="sample_warning">বার্ষিক স্যাম্পল সীমা সতর্কতা (১২ প্যাক/বছর)</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">VaidyaForce</string>
+    <string name="start_day">Start Day</string>
+    <string name="end_day">End Day</string>
+    <string name="add_visit">Add Visit</string>
+    <string name="sample_warning">Annual Sample Cap Warning (12 Packs/Year)</string>
+</resources>

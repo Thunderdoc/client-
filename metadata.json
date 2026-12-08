@@ -1,0 +1,6 @@
+{
+  "name": "VaidyaForce",
+  "description": "Field-force MR, ASM, and RM reporting app for Bihar and West Bengal pharma teams with offline sync, sample compliance alerts, and role-based access.",
+  "requestFramePermissions": ["geolocation", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
